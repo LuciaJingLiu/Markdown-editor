@@ -1,0 +1,2292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MD Editor - 富文本 Markdown 编辑器</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/turndown@7.1.2/dist/turndown.js"></script>
+    <script src="https://unpkg.com/turndown-plugin-gfm/dist/turndown-plugin-gfm.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://unpkg.com/vue@2/dist/vue.js"></script>
+    <script src="https://unpkg.com/ant-design-vue@1.7.8/dist/antd.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/ant-design-vue@1.7.8/dist/antd.min.css">
+    <style>
+        :root {
+            /* Notion/Feishu/Yuque 风格配色 */
+            --color-bg: #ffffff;
+            --color-surface: #ffffff;
+            --color-text: #37352f;
+            --color-text-dark: #121212;
+            --color-text-muted: #9ca3af;
+            --color-border: #e9e5df;
+            --color-border-light: #efeff5;
+            --color-accent: #37352f;
+            --color-accent-hover: #121212;
+            --color-success: #22c55e;
+            --color-code-bg: #f7f6f3;
+            --color-code-text: #eb5757;
+            --color-quote-bg: #f7f6f3;
+            --color-quote-border: #37352f;
+            --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+            --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+            --radius: 4px;
+            /* 中文字体栈 - 优化中文阅读体验 */
+            --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            --font-mono: "SF Mono", Monaco, "Cascadia Code", "PingFang SC", "Microsoft YaHei", monospace;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            background: var(--color-bg);
+            color: var(--color-text);
+            line-height: 1.7;
+            height: 100vh;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        .app {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        /* Header - 更克制的 SaaS 风格 */
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 24px;
+            background: var(--color-surface);
+            border-bottom: 1px solid var(--color-border-light);
+            flex-shrink: 0;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .logo {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--color-accent);
+            letter-spacing: -0.5px;
+        }
+
+        .file-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--color-text-muted);
+        }
+
+        .save-status {
+            font-size: 12px;
+            padding: 4px 10px;
+            border-radius: 20px;
+            background: transparent;
+            color: var(--color-text-muted);
+            transition: all 0.2s ease;
+        }
+
+        .save-status.saved {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 16px;
+            font-size: 13px;
+            font-weight: 500;
+            border: none;
+            border-radius: var(--radius);
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-family: inherit;
+            background: transparent;
+            color: var(--color-text);
+            border: 1px solid var(--color-border);
+        }
+
+        .btn:hover {
+            background: var(--color-bg);
+            border-color: var(--color-text-muted);
+        }
+
+        .btn-primary {
+            background: var(--color-accent);
+            color: white;
+            border-color: var(--color-accent);
+        }
+
+        .btn-primary:hover {
+            background: var(--color-accent-hover);
+            border-color: var(--color-accent-hover);
+        }
+
+        /* Toolbar - 更简洁的工具栏 */
+        .toolbar {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 6px 24px;
+            background: var(--color-surface);
+            border-bottom: 1px solid var(--color-border-light);
+            flex-shrink: 0;
+            flex-wrap: wrap;
+        }
+
+        .toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            padding-right: 12px;
+            margin-right: 12px;
+            border-right: 1px solid var(--color-border);
+        }
+
+        .toolbar-group:last-child {
+            border-right: none;
+            padding-right: 0;
+            margin-right: 0;
+        }
+
+        .toolbar-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            border: none;
+            border-radius: 6px;
+            background: transparent;
+            color: #4b5563;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .toolbar-btn:hover {
+            background: var(--color-bg);
+            color: var(--color-text-dark);
+        }
+
+        .toolbar-btn:focus-visible {
+            outline: 2px solid rgba(55, 53, 47, 0.25);
+            outline-offset: 2px;
+        }
+
+        .toolbar-btn.active {
+            background: var(--color-accent);
+            color: white;
+        }
+
+        .toolbar-btn svg {
+            width: 16px;
+            height: 16px;
+        }
+
+        .toolbar-select {
+            padding: 6px 10px;
+            font-size: 13px;
+            border: 1px solid var(--color-border);
+            border-radius: 6px;
+            background: var(--color-surface);
+            color: var(--color-text);
+            cursor: pointer;
+            outline: none;
+        }
+
+        .toolbar-select:hover {
+            border-color: var(--color-text-muted);
+        }
+
+        /* Editor Container - 更简洁的 SaaS 文档风格 */
+        .editor-container {
+            flex: 1;
+            display: flex;
+            flex-direction: row;
+            overflow: hidden;
+            background: var(--color-bg);
+            position: relative;
+        }
+
+        /* TOC Sidebar */
+        .toc-sidebar {
+            width: 260px;
+            min-width: 260px;
+            background: var(--color-surface);
+            border-right: 1px solid var(--color-border-light);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .toc-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 16px 20px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--color-text-muted);
+            border-bottom: 1px solid var(--color-border-light);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .toc-header svg {
+            opacity: 0.6;
+        }
+
+        .toc-toggle {
+            position: absolute;
+            right: -24px;
+            top: 50%;
+            transform: translateY(-50%);
+            padding: 6px 4px;
+            background: var(--color-surface);
+            border: 1px solid var(--color-border-light);
+            border-left: none;
+            border-radius: 0 4px 4px 0;
+            cursor: pointer;
+            color: var(--color-text-muted);
+            transition: all 0.15s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+
+        .toc-toggle:hover {
+            background: var(--color-code-bg);
+            color: var(--color-text);
+        }
+
+        .toc-toggle .tooltip {
+            position: absolute;
+            left: 100%;
+            top: 50%;
+            transform: translateY(-50%);
+            margin-left: 8px;
+            padding: 4px 8px;
+            background: var(--color-text-dark);
+            color: #fff;
+            font-size: 12px;
+            white-space: nowrap;
+            border-radius: 4px;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.15s ease, visibility 0.15s ease;
+            pointer-events: none;
+        }
+
+        .toc-toggle:hover .tooltip {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .toc-sidebar.collapsed {
+            width: 0;
+            min-width: 0;
+            border-right: none;
+            overflow: hidden;
+        }
+
+        .toc-sidebar.collapsed .toc-header,
+        .toc-sidebar.collapsed .toc-content {
+            opacity: 0;
+            visibility: hidden;
+        }
+
+        .toc-sidebar.collapsed + .toc-expand-btn {
+            display: flex;
+        }
+
+        .toc-sidebar.collapsed + .editor-wrapper .editor-content {
+            max-width: 1100px;
+        }
+
+        .toc-expand-btn {
+            display: none;
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            padding: 8px;
+            background: var(--color-surface);
+            border: 1px solid var(--color-border-light);
+            border-radius: 0 4px 4px 0;
+            cursor: pointer;
+            color: var(--color-text-muted);
+            transition: all 0.15s ease;
+            z-index: 10;
+        }
+
+        .toc-expand-btn:hover {
+            background: var(--color-code-bg);
+            color: var(--color-text);
+        }
+
+        .toc-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px 0;
+        }
+
+        .toc-empty {
+            padding: 20px;
+            text-align: center;
+            color: var(--color-text-muted);
+            font-size: 13px;
+        }
+
+        .toc-item {
+            display: block;
+            padding: 6px 20px;
+            font-size: 13px;
+            color: var(--color-text);
+            text-decoration: none;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            border-left: 2px solid transparent;
+        }
+
+        .toc-item:hover {
+            background: var(--color-code-bg);
+            color: var(--color-text-dark);
+        }
+
+        .toc-item.active {
+            background: var(--color-code-bg);
+            border-left-color: var(--color-text);
+            color: var(--color-text-dark);
+        }
+
+        .toc-item[data-level="1"] { padding-left: 20px; font-weight: 600; }
+        .toc-item[data-level="2"] { padding-left: 32px; }
+        .toc-item[data-level="3"] { padding-left: 44px; font-size: 12px; }
+        .toc-item[data-level="4"] { padding-left: 56px; font-size: 12px; color: var(--color-text-muted); }
+
+        .editor-wrapper {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0 0 80px;
+        }
+
+        .editor-content {
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 16px 64px;
+            background: var(--color-surface);
+            min-height: calc(100vh - 180px);
+        }
+
+        /* Rich Text Editor - Notion/Feishu/Yuque Style */
+        #editor {
+            outline: none;
+            font-size: 16px;
+            line-height: 1.7;
+            color: var(--color-text);
+            /* 盘古之白：自动处理中英文及数字之间的空格 */
+            text-autospace: ideograph-alpha;
+            word-break: break-word;
+            overflow-wrap: break-word;
+        }
+
+        #editor:empty:before {
+            content: '开始输入内容...';
+            color: var(--color-text-muted);
+            pointer-events: none;
+        }
+
+        /* 标题层级 - 亲密性原则：上方留白大于下方留白 */
+        #editor h1 {
+            font-size: 30px;
+            font-weight: 600;
+            color: var(--color-text-dark);
+            margin-top: 8px;
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--color-border-light);
+            line-height: 1.3;
+            letter-spacing: -0.02em;
+        }
+
+        #editor h2 {
+            font-size: 24px;
+            font-weight: 600;
+            color: var(--color-text-dark);
+            margin-top: 32px;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--color-border-light);
+            line-height: 1.4;
+            letter-spacing: -0.01em;
+        }
+
+        #editor h3 {
+            font-size: 20px;
+            font-weight: 600;
+            color: var(--color-text-dark);
+            margin-top: 24px;
+            margin-bottom: 8px;
+            line-height: 1.4;
+        }
+
+        #editor h4 {
+            font-size: 17px;
+            font-weight: 600;
+            color: var(--color-text-dark);
+            margin-top: 20px;
+            margin-bottom: 6px;
+            line-height: 1.4;
+        }
+
+        #editor p {
+            margin-bottom: 12px;
+        }
+
+        #editor ul,
+        #editor ol {
+            margin-bottom: 12px;
+            padding-left: 24px;
+        }
+
+        #editor ol {
+            list-style: none;
+            counter-reset: item;
+            padding-left: 40px;
+        }
+
+        #editor ol > li {
+            counter-increment: item;
+            position: relative;
+        }
+
+        #editor ol > li::before {
+            content: counters(item, ".") " ";
+            position: absolute;
+            left: -40px;
+            width: 32px;
+            text-align: right;
+            color: rgba(55, 53, 47, 0.55);
+            font-variant-numeric: tabular-nums;
+            user-select: none;
+            pointer-events: none;
+        }
+
+        #editor li {
+            margin-bottom: 6px;
+            line-height: 1.7;
+        }
+
+        #editor li > ul,
+        #editor li > ol {
+            margin-top: 6px;
+            margin-bottom: 6px;
+        }
+
+        /* 复选框样式 */
+        #editor input[type="checkbox"] {
+            accent-color: var(--color-text);
+            width: 16px;
+            height: 16px;
+            margin-right: 8px;
+            vertical-align: middle;
+            cursor: pointer;
+        }
+
+        /* 行内代码 - Notion 风格红色 */
+        #editor code {
+            font-family: var(--font-mono);
+            font-size: 85%;
+            padding: 2px 6px;
+            background: var(--color-code-bg);
+            border-radius: 3px;
+            color: var(--color-code-text);
+            word-break: break-word;
+        }
+
+        /* 代码块 - 浅色主题，与引用块一致 */
+        #editor pre {
+            background: var(--color-code-bg);
+            color: var(--color-text);
+            padding: 16px 20px;
+            border-radius: var(--radius);
+            overflow-x: auto;
+            margin-bottom: 16px;
+            font-family: var(--font-mono);
+            font-size: 14px;
+            line-height: 1.6;
+            border: 1px solid var(--color-border);
+        }
+
+        #editor pre code {
+            background: transparent;
+            color: inherit;
+            padding: 0;
+            font-size: inherit;
+            border: none;
+        }
+
+        /* 引用块 - 左侧粗边框，暖灰背景，无斜体 */
+        #editor blockquote {
+            border-left: 3px solid var(--color-quote-border);
+            padding: 12px 16px 12px 20px;
+            margin: 16px 0;
+            background: var(--color-quote-bg);
+            color: var(--color-text);
+            font-style: normal;
+            border-radius: 0 4px 4px 0;
+        }
+
+        #editor blockquote p:last-child {
+            margin-bottom: 0;
+        }
+
+        /* 超链接 - 淡色下划线，悬浮加深 */
+        #editor a {
+            color: var(--color-text);
+            text-decoration: underline;
+            text-decoration-color: #cfcecc;
+            text-underline-offset: 2px;
+            transition: text-decoration-color 0.2s ease;
+        }
+
+        #editor a:hover {
+            text-decoration-color: var(--color-text);
+        }
+
+        #editor img {
+            max-width: 100%;
+            height: auto;
+            border-radius: var(--radius);
+            margin: 16px 0;
+            cursor: pointer;
+            transition: outline 0.2s;
+        }
+
+        /* 表格 - 极淡边框 */
+        #editor table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 16px;
+            font-size: 15px;
+        }
+
+        #editor th,
+        #editor td {
+            padding: 10px 12px;
+            border: 1px solid var(--color-border);
+            text-align: left;
+            line-height: 1.6;
+        }
+
+        #editor th {
+            background: var(--color-code-bg);
+            font-weight: 600;
+            color: var(--color-text-dark);
+        }
+
+        #editor tr:nth-child(even) {
+            background: rgba(247, 246, 243, 0.5);
+        }
+
+        #editor hr {
+            border: none;
+            border-top: 1px solid var(--color-border-light);
+            margin: 32px 0;
+        }
+
+        #editor strong {
+            font-weight: 600;
+            color: var(--color-text-dark);
+        }
+
+        #editor em {
+            font-style: italic;
+        }
+
+        #editor s {
+            text-decoration: line-through;
+            color: var(--color-text-muted);
+        }
+
+        /* 选中文字样式 */
+        #editor ::selection {
+            background: rgba(55, 53, 47, 0.15);
+        }
+
+        /* File Input */
+        #fileInput {
+            display: none;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #d1d5db;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #9ca3af;
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            padding: 12px 20px;
+            background: #1f2937;
+            color: white;
+            border-radius: var(--radius);
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: var(--shadow-md);
+            opacity: 0;
+            transform: translateY(10px);
+            transition: all 0.3s ease;
+            z-index: 1000;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .toast.success {
+            background: var(--color-success);
+        }
+
+        .toast.error {
+            background: #ef4444;
+        }
+
+        /* Link Input Popup */
+        .link-popup {
+            position: absolute;
+            display: none;
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius);
+            padding: 12px;
+            box-shadow: var(--shadow-md);
+            z-index: 100;
+            gap: 8px;
+        }
+
+        .link-popup.show {
+            display: flex;
+        }
+
+        .link-popup input {
+            padding: 6px 10px;
+            border: 1px solid var(--color-border);
+            border-radius: 4px;
+            font-size: 13px;
+            outline: none;
+            width: 200px;
+        }
+
+        .link-popup input:focus {
+            border-color: var(--color-accent);
+        }
+
+        /* Confirm Modal */
+        .confirm-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .confirm-modal.show {
+            display: flex;
+        }
+
+        .confirm-modal-mask {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.45);
+        }
+
+        .confirm-modal-content {
+            position: relative;
+            background: var(--color-surface);
+            border-radius: 8px;
+            padding: 24px 32px;
+            text-align: center;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            min-width: 320px;
+            max-width: 400px;
+        }
+
+        .confirm-modal-icon {
+            margin-bottom: 16px;
+        }
+
+        .confirm-modal-message {
+            font-size: 14px;
+            color: var(--color-text);
+            margin-bottom: 24px;
+            line-height: 1.6;
+        }
+
+        .confirm-modal-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+        }
+
+        /* Table Toolbar */
+        .table-toolbar {
+            position: absolute;
+            display: none;
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius);
+            padding: 4px;
+            box-shadow: var(--shadow-md);
+            z-index: 100;
+            gap: 4px;
+            align-items: center;
+        }
+
+        .table-toolbar.show {
+            display: flex;
+        }
+
+        .table-toolbar-btn {
+            padding: 6px 10px;
+            font-size: 13px;
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 4px;
+            cursor: pointer;
+            color: var(--color-text);
+            white-space: nowrap;
+            transition: all 0.2s ease;
+        }
+
+        .table-toolbar-btn:hover {
+            background: var(--color-bg);
+            border-color: var(--color-border);
+        }
+
+        .table-toolbar-btn.danger {
+            color: #ef4444;
+        }
+
+        .table-toolbar-btn.danger:hover {
+            background: #fef2f2;
+            border-color: #fca5a5;
+        }
+
+        .table-toolbar-divider {
+            width: 1px;
+            height: 16px;
+            background: var(--color-border);
+            margin: 0 4px;
+        }
+
+        /* Image Resizer */
+        .image-resizer {
+            position: absolute;
+            border: 2px solid var(--color-accent);
+            display: none;
+            pointer-events: none;
+            z-index: 100;
+            box-sizing: border-box;
+        }
+
+        .image-resizer.active {
+            display: block;
+        }
+
+        .resizer-handle {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: var(--color-bg);
+            border: 2px solid var(--color-accent);
+            border-radius: 50%;
+            pointer-events: auto;
+        }
+
+        .resizer-handle.nw { top: -7px; left: -7px; cursor: nwse-resize; }
+        .resizer-handle.ne { top: -7px; right: -7px; cursor: nesw-resize; }
+        .resizer-handle.sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
+        .resizer-handle.se { bottom: -7px; right: -7px; cursor: nwse-resize; }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header {
+                padding: 10px 16px;
+            }
+
+            .toolbar {
+                padding: 6px 16px;
+            }
+
+            .editor-content {
+                padding: 24px 32px;
+                margin: 0 16px;
+            }
+
+            #editor h1 {
+                font-size: 28px;
+            }
+
+            #editor h2 {
+                font-size: 22px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-left">
+                <span class="logo">MD Editor</span>
+                <div class="file-info">
+                    <span id="currentFile">未命名文档</span>
+                </div>
+                <span class="save-status" id="saveStatus">未保存</span>
+            </div>
+            <div class="header-right">
+                <input type="file" id="fileInput" accept=".md,.markdown,.txt">
+                <button class="btn" onclick="newDocument()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                        <line x1="12" y1="18" x2="12" y2="12"></line>
+                        <line x1="9" y1="15" x2="15" y2="15"></line>
+                    </svg>
+                    新建文档
+                </button>
+                <button class="btn" onclick="openFile()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                    </svg>
+                    打开
+                </button>
+                <button class="btn btn-primary" onclick="saveFile()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                        <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                        <polyline points="7 3 7 8 15 8"></polyline>
+                    </svg>
+                    保存
+                </button>
+            </div>
+        </header>
+
+        <!-- Toolbar -->
+        <div class="toolbar">
+            <div class="toolbar-group">
+                <select class="toolbar-select" id="formatSelect" onchange="formatBlock(this.value)">
+                    <option value="">正文</option>
+                    <option value="H1">标题 1</option>
+                    <option value="H2">标题 2</option>
+                    <option value="H3">标题 3</option>
+                    <option value="H4">标题 4</option>
+                    <option value="blockquote">引用</option>
+                    <option value="pre">代码块</option>
+                </select>
+            </div>
+            <div class="toolbar-group">
+                <button class="toolbar-btn" onclick="formatText('bold')" title="粗体 (Ctrl+B)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"></path>
+                        <path d="M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"></path>
+                    </svg>
+                </button>
+                <button class="toolbar-btn" onclick="formatText('italic')" title="斜体 (Ctrl+I)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="19" y1="4" x2="10" y2="4"></line>
+                        <line x1="14" y1="20" x2="5" y2="20"></line>
+                        <line x1="15" y1="4" x2="9" y2="20"></line>
+                    </svg>
+                </button>
+                <button class="toolbar-btn" onclick="formatText('strikeThrough')" title="删除线">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M17.3 19c-1.4 1.4-3.3 2-5.3 2s-4-.6-5.3-2"></path>
+                        <path d="M5 12h14"></path>
+                        <path d="M6.7 5C8 3.6 9.8 3 11.8 3s3.8.6 5.3 2"></path>
+                    </svg>
+                </button>
+                <button class="toolbar-btn" onclick="formatText('code')" title="行内代码">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="16 18 22 12 16 6"></polyline>
+                        <polyline points="8 6 2 12 8 18"></polyline>
+                    </svg>
+                </button>
+            </div>
+            <div class="toolbar-group">
+                <button class="toolbar-btn" onclick="formatText('insertUnorderedList')" title="无序列表">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="8" y1="6" x2="21" y2="6"></line>
+                        <line x1="8" y1="12" x2="21" y2="12"></line>
+                        <line x1="8" y1="18" x2="21" y2="18"></line>
+                        <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                        <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                        <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                    </svg>
+                </button>
+                <button class="toolbar-btn" onclick="formatText('insertOrderedList')" title="有序列表">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="10" y1="6" x2="21" y2="6"></line>
+                        <line x1="10" y1="12" x2="21" y2="12"></line>
+                        <line x1="10" y1="18" x2="21" y2="18"></line>
+                        <path d="M4 6h1v4"></path>
+                        <path d="M4 10h2"></path>
+                        <path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"></path>
+                    </svg>
+                </button>
+            </div>
+            <div class="toolbar-group">
+                <button class="toolbar-btn" onclick="insertLink()" title="插入链接">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                    </svg>
+                </button>
+                <button class="toolbar-btn" onclick="insertHorizontalRule()" title="分隔线">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="toolbar-group">
+                <button class="toolbar-btn" onclick="formatText('undo')" title="撤销 (Ctrl+Z)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M3 7v6h6"></path>
+                        <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path>
+                    </svg>
+                </button>
+                <button class="toolbar-btn" onclick="formatText('redo')" title="重做 (Ctrl+Y)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 7v6h-6"></path>
+                        <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Link Popup -->
+        <div class="link-popup" id="linkPopup">
+            <input type="text" id="linkUrl" placeholder="输入链接地址...">
+            <button class="btn btn-primary" onclick="applyLink()">确定</button>
+            <button class="btn" onclick="closeLinkPopup()">取消</button>
+        </div>
+
+        <!-- Editor Container with TOC -->
+        <div class="editor-container">
+            <!-- TOC Sidebar -->
+            <div class="toc-sidebar" id="tocSidebar">
+                <div class="toc-header">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <line x1="3" y1="12" x2="15" y2="12"></line>
+                        <line x1="3" y1="18" x2="18" y2="18"></line>
+                    </svg>
+                    <span>目录</span>
+                </div>
+                <div class="toc-content" id="tocContent">
+                    <div class="toc-empty">暂无标题</div>
+                </div>
+                <button class="toc-toggle" id="tocToggle">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
+                        <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                    <span class="tooltip" id="tocToggleTooltip">收起侧边栏</span>
+                </button>
+            </div>
+            <!-- TOC Expand Button (shown when collapsed) -->
+            <button class="toc-expand-btn" id="tocExpandBtn" title="展开侧边栏">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+            </button>
+            <!-- Editor Area -->
+            <div class="editor-wrapper">
+                <div class="editor-content">
+                    <div id="editor" contenteditable="true" spellcheck="false" tabindex="0"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Modal -->
+    <div id="confirmModal" class="confirm-modal">
+        <div class="confirm-modal-mask"></div>
+        <div class="confirm-modal-content">
+            <div class="confirm-modal-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#faad14" stroke-width="2" width="48" height="48">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                </svg>
+            </div>
+            <p class="confirm-modal-message" id="confirmMessage"></p>
+            <div class="confirm-modal-buttons">
+                <button class="btn" id="confirmCancelBtn">否</button>
+                <button class="btn btn-primary" id="confirmSaveBtn">是</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Table Toolbar -->
+    <div class="table-toolbar" id="tableToolbar">
+        <button class="table-toolbar-btn" onmousedown="event.preventDefault(); tableAction('insertRowAbove')" title="上方插入行">上方插入行</button>
+        <button class="table-toolbar-btn" onmousedown="event.preventDefault(); tableAction('insertRowBelow')" title="下方插入行">下方插入行</button>
+        <button class="table-toolbar-btn danger" onmousedown="event.preventDefault(); tableAction('deleteRow')" title="删除当前行">删行</button>
+        <div class="table-toolbar-divider"></div>
+        <button class="table-toolbar-btn" onmousedown="event.preventDefault(); tableAction('insertColLeft')" title="左侧插入列">左侧插入列</button>
+        <button class="table-toolbar-btn" onmousedown="event.preventDefault(); tableAction('insertColRight')" title="右侧插入列">右侧插入列</button>
+        <button class="table-toolbar-btn danger" onmousedown="event.preventDefault(); tableAction('deleteCol')" title="删除当前列">删列</button>
+    </div>
+
+    <!-- Image Resizer -->
+    <div class="image-resizer" id="imageResizer">
+        <div class="resizer-handle nw" data-dir="nw"></div>
+        <div class="resizer-handle ne" data-dir="ne"></div>
+        <div class="resizer-handle sw" data-dir="sw"></div>
+        <div class="resizer-handle se" data-dir="se"></div>
+    </div>
+
+    <!-- Vue App for Ant Design Modal (保留用于其他功能) -->
+    <div id="app"></div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // State
+        let currentFileName = '';
+        let currentFileHandle = null;
+        let isDirty = false;
+
+        // Confirm modal state
+        let confirmCallback = null;
+        let app = null;
+
+        // Elements
+        const editor = document.getElementById('editor');
+        const fileInput = document.getElementById('fileInput');
+        const currentFileEl = document.getElementById('currentFile');
+        const saveStatusEl = document.getElementById('saveStatus');
+        const toast = document.getElementById('toast');
+        const linkPopup = document.getElementById('linkPopup');
+        const linkUrl = document.getElementById('linkUrl');
+        const tocContent = document.getElementById('tocContent');
+        const tocSidebar = document.getElementById('tocSidebar');
+        const tocToggle = document.getElementById('tocToggle');
+        const formatSelect = document.getElementById('formatSelect');
+
+        // TOC Sidebar Toggle
+        let tocCollapsed = false;
+        const tocExpandBtn = document.getElementById('tocExpandBtn');
+        
+        function toggleTOC() {
+            tocCollapsed = !tocCollapsed;
+            tocSidebar.classList.toggle('collapsed', tocCollapsed);
+            const tooltip = document.getElementById('tocToggleTooltip');
+            tocToggle.innerHTML = tocCollapsed 
+                ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polyline points="9 18 15 12 9 6"></polyline></svg><span class="tooltip" id="tocToggleTooltip">展开侧边栏</span>'
+                : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polyline points="15 18 9 12 15 6"></polyline></svg><span class="tooltip" id="tocToggleTooltip">收起侧边栏</span>';
+        }
+        
+        tocToggle.addEventListener('click', toggleTOC);
+        tocExpandBtn.addEventListener('click', toggleTOC);
+
+        // TOC Update - extract headings and generate table of contents
+        function updateTOC() {
+            const headings = editor.querySelectorAll('h1, h2, h3, h4');
+            
+            if (headings.length === 0) {
+                tocContent.innerHTML = '<div class="toc-empty">暂无标题</div>';
+                return;
+            }
+
+            let tocHTML = '';
+            headings.forEach((heading, index) => {
+                const level = heading.tagName.substring(1);
+                const text = heading.textContent.trim();
+                if (text) {
+                    // Generate unique ID for heading if not exists
+                    if (!heading.id) {
+                        heading.id = 'heading-' + index;
+                    }
+                    tocHTML += `<div class="toc-item" data-level="${level}" data-target="${heading.id}">${text}</div>`;
+                }
+            });
+
+            tocContent.innerHTML = tocHTML || '<div class="toc-empty">暂无标题</div>';
+
+            // Add click handlers for TOC items
+            tocContent.querySelectorAll('.toc-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const targetId = item.getAttribute('data-target');
+                    const targetElement = document.getElementById(targetId);
+                    if (targetElement) {
+                        targetElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        // Update active state
+                        tocContent.querySelectorAll('.toc-item').forEach(i => i.classList.remove('active'));
+                        item.classList.add('active');
+                    }
+                });
+            });
+        }
+
+        // Debounce function for TOC updates
+        let tocUpdateTimeout = null;
+        function debouncedUpdateTOC() {
+            if (tocUpdateTimeout) {
+                clearTimeout(tocUpdateTimeout);
+            }
+            tocUpdateTimeout = setTimeout(updateTOC, 200);
+        }
+
+        // Initialize Turndown
+        const turndownService = new window.TurndownService({
+            headingStyle: 'atx',
+            bulletListMarker: '-',
+            codeBlockStyle: 'fenced',
+            emDelimiter: '*',
+            strongDelimiter: '**'
+        });
+
+        // Use GFM plugin for tables, strikethrough, task lists
+        let gfmPluginLoaded = false;
+        try {
+            if (window.turndownPluginGfm) {
+                turndownService.use(window.turndownPluginGfm.gfm);
+                gfmPluginLoaded = true;
+            }
+        } catch (e) {
+            console.error('Failed to load turndown-plugin-gfm:', e);
+        }
+
+        function normalizeCellText(text) {
+            return (text || '').replace(/\s+/g, ' ').trim();
+        }
+
+        function escapePipe(text) {
+            return normalizeCellText(text).replace(/\|/g, '\\|');
+        }
+
+        function cellToMarkdown(cell) {
+            const img = cell.querySelector('img');
+            const src = img ? (img.getAttribute('src') || '').trim() : '';
+            const alt = img ? (img.getAttribute('alt') || '').trim() : '';
+            const text = escapePipe(cell.textContent);
+            const safeAlt = alt.replace(/\]/g, '\\]');
+            const imgMd = src ? `![${safeAlt}](${src})` : '';
+            if (text && imgMd) return `${text} ${imgMd}`;
+            if (imgMd) return imgMd;
+            return text;
+        }
+
+        function tableToGfm(table) {
+            const rowEls = Array.from(table.querySelectorAll('tr'));
+            if (rowEls.length === 0) return '';
+
+            const rows = rowEls.map(tr => {
+                const cells = Array.from(tr.children).filter(c => c && (c.tagName === 'TD' || c.tagName === 'TH'));
+                return cells.map(cellToMarkdown);
+            });
+
+            const colCount = Math.max(0, ...rows.map(r => r.length));
+            const pad = (r) => Array.from({ length: colCount }, (_, i) => (r[i] ?? ''));
+
+            const theadRow = table.querySelector('thead tr');
+            let header;
+            let body;
+            if (theadRow) {
+                header = pad(Array.from(theadRow.children).filter(c => c && (c.tagName === 'TD' || c.tagName === 'TH')).map(cellToMarkdown));
+                body = rows.slice(1).map(pad);
+            } else {
+                header = pad(rows[0]);
+                body = rows.slice(1).map(pad);
+            }
+
+            const sep = header.map(() => '---');
+            const line = (arr) => `| ${arr.join(' | ')} |`;
+
+            return [
+                line(header),
+                line(sep),
+                ...body.map(line)
+            ].join('\n');
+        }
+
+        if (!gfmPluginLoaded) {
+            turndownService.addRule('tableToGfm', {
+                filter: (node) => node && node.nodeName === 'TABLE',
+                replacement: function (content, node) {
+                    const mdTable = tableToGfm(node);
+                    return mdTable ? `\n\n${mdTable}\n\n` : '\n\n';
+                }
+            });
+        }
+
+        // Custom Turndown rules
+        turndownService.addRule('strikethrough', {
+            filter: ['del', 's', 'strike'],
+            replacement: function (content) {
+                return '~~' + content + '~~';
+            }
+        });
+
+        turndownService.addRule('code', {
+            filter: function (node) {
+                return node.nodeName === 'CODE' && node.parentNode.nodeName !== 'PRE';
+            },
+            replacement: function (content) {
+                return '`' + content + '`';
+            }
+        });
+
+        turndownService.addRule('imageResize', {
+            filter: function (node, options) {
+                return node.nodeName === 'IMG' && node.style.width;
+            },
+            replacement: function (content, node) {
+                return `<img src="${node.getAttribute('src')}" alt="${node.getAttribute('alt') || ''}" style="width: ${node.style.width};">`;
+            }
+        });
+
+        // Editor input handler
+        editor.addEventListener('input', () => {
+            markDirty();
+            debouncedUpdateTOC();
+        });
+
+        function getFormatTagFromSelection() {
+            const selection = window.getSelection();
+            if (!selection || selection.rangeCount === 0) return null;
+
+            let node = selection.anchorNode;
+            if (!node) return null;
+
+            const el = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+            if (!el || !editor.contains(el)) return null;
+
+            const heading = el.closest('h1, h2, h3, h4');
+            if (heading) return heading.tagName;
+            if (el.closest('blockquote')) return 'blockquote';
+            if (el.closest('pre')) return 'pre';
+            return '';
+        }
+
+        function syncFormatSelectToSelection() {
+            if (!formatSelect) return;
+            const tag = getFormatTagFromSelection();
+            if (tag === null) return;
+            if (formatSelect.value !== tag) formatSelect.value = tag;
+        }
+
+        editor.addEventListener('focus', syncFormatSelectToSelection);
+        editor.addEventListener('mouseup', syncFormatSelectToSelection);
+        editor.addEventListener('keyup', syncFormatSelectToSelection);
+
+        // Mark as dirty
+        function markDirty() {
+            isDirty = true;
+            saveStatusEl.textContent = '未保存';
+            saveStatusEl.className = 'save-status';
+        }
+
+        // Mark as saved
+        function markSaved() {
+            isDirty = false;
+            saveStatusEl.textContent = '已保存';
+            saveStatusEl.className = 'save-status saved';
+        }
+
+        // Show toast
+        function showToast(message, type = 'success') {
+            toast.textContent = message;
+            toast.className = `toast ${type} show`;
+            setTimeout(() => {
+                toast.className = 'toast';
+            }, 3000);
+        }
+
+        // Format text
+        function formatText(command) {
+            document.execCommand(command, false, null);
+            editor.focus();
+            markDirty();
+        }
+
+        // Format block
+        function formatBlock(tag) {
+            if (tag === 'pre') {
+                const selection = window.getSelection();
+                const selectedText = selection.toString();
+                if (selectedText) {
+                    const code = document.createElement('pre');
+                    const codeContent = document.createElement('code');
+                    codeContent.textContent = selectedText;
+                    code.appendChild(codeContent);
+                    const range = selection.getRangeAt(0);
+                    range.deleteContents();
+                    range.insertNode(code);
+                } else {
+                    document.execCommand('formatBlock', false, 'PRE');
+                }
+            } else if (tag === 'blockquote') {
+                document.execCommand('formatBlock', false, 'BLOCKQUOTE');
+            } else {
+                document.execCommand('formatBlock', false, tag);
+            }
+            editor.focus();
+            markDirty();
+            syncFormatSelectToSelection();
+        }
+
+        // Insert link
+        function insertLink() {
+            const selection = window.getSelection();
+            const rect = selection.getRangeAt(0).getBoundingClientRect();
+            linkPopup.style.left = rect.left + 'px';
+            linkPopup.style.top = (rect.bottom + 10) + 'px';
+            linkPopup.classList.add('show');
+            linkUrl.value = '';
+            linkUrl.focus();
+        }
+
+        // Apply link
+        function applyLink() {
+            const url = linkUrl.value.trim();
+            if (url) {
+                document.execCommand('createLink', false, url);
+                markDirty();
+            }
+            closeLinkPopup();
+        }
+
+        // Close link popup
+        function closeLinkPopup() {
+            linkPopup.classList.remove('show');
+            editor.focus();
+        }
+
+        // Insert horizontal rule
+        function insertHorizontalRule() {
+            document.execCommand('insertHorizontalRule', false, null);
+            editor.focus();
+            markDirty();
+        }
+
+        // Convert HTML to Markdown
+        function htmlToMarkdown() {
+            const tempDiv = document.createElement('div');
+            tempDiv.innerHTML = editor.innerHTML;
+            
+            // 处理表格：清理换行和块级元素，防止破坏 Markdown 表格结构
+            tempDiv.querySelectorAll('table').forEach(table => {
+                table.querySelectorAll('th, td').forEach(cell => {
+                    // 如果仅仅是占位的 <br>，清空它
+                    if (cell.innerHTML.trim() === '<br>') {
+                        cell.innerHTML = '';
+                    } else {
+                        // 将块级元素和换行转换为普通空格，避免 Turndown 生成 \n 破坏表格
+                        cell.innerHTML = cell.innerHTML
+                            .replace(/<br\s*\/?>/gi, ' ')
+                            .replace(/<\/?(div|p|ul|ol|li|h[1-6])[^>]*>/gi, ' ')
+                            .replace(/\n/g, ' ')
+                            .replace(/\s+/g, ' ')
+                            .trim();
+                    }
+                });
+            });
+
+            const tableReplacements = [];
+            tempDiv.querySelectorAll('table').forEach((table, index) => {
+                const mdTable = tableToGfm(table);
+                if (!mdTable) return;
+                const token = `@@TABLEMD${index}@@`;
+                tableReplacements.push({ token, md: mdTable });
+                table.replaceWith(document.createTextNode(token));
+            });
+
+            let markdown = turndownService.turndown(tempDiv.innerHTML);
+            tableReplacements.forEach(({ token, md }) => {
+                markdown = markdown.split(token).join(`\n\n${md}\n\n`);
+            });
+
+            return markdown;
+        }
+
+        // Convert Markdown to HTML
+        function markdownToHtml(markdown) {
+            return marked.parse(markdown);
+        }
+
+        // Check if editor has content
+        function hasContent() {
+            const text = editor.innerText.trim();
+            return text.length > 0;
+        }
+
+        // Open file
+        async function openFile() {
+            // 如果有编辑内容，提示是否保存
+            if (isDirty && hasContent()) {
+                const shouldSave = await showConfirm('当前文档有未保存的更改，是否保存？');
+                if (shouldSave) {
+                    await saveFile();
+                }
+                // 点击"否"直接继续打开文件
+            }
+
+            if ('showOpenFilePicker' in window) {
+                try {
+                    const [handle] = await window.showOpenFilePicker({
+                        types: [{
+                            description: 'Markdown 文件',
+                            accept: { 'text/markdown': ['.md', '.markdown'] }
+                        }, {
+                            description: '文本文件',
+                            accept: { 'text/plain': ['.txt'] }
+                        }],
+                        multiple: false
+                    });
+
+                    const file = await handle.getFile();
+                    const content = await file.text();
+                    const html = markdownToHtml(content);
+                    editor.innerHTML = html;
+                    currentFileHandle = handle;
+                    currentFileName = file.name;
+                    currentFileEl.textContent = file.name;
+                    markSaved();
+                    updateTOC();
+                    showToast(`已打开: ${file.name}`);
+                } catch (err) {
+                    if (err.name === 'SecurityError') {
+                        // Fallback if user gesture is lost due to await
+                        fileInput.click();
+                    } else if (err.name !== 'AbortError') {
+                        showToast('打开文件失败', 'error');
+                        console.error(err);
+                    }
+                }
+            } else {
+                fileInput.click();
+            }
+        }
+
+        // File input change (fallback)
+        fileInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            try {
+                const content = await file.text();
+                const html = markdownToHtml(content);
+                editor.innerHTML = html;
+                currentFileHandle = null;
+                currentFileName = file.name;
+                currentFileEl.textContent = file.name;
+                markSaved();
+                updateTOC();
+                showToast(`已打开: ${file.name}`);
+            } catch (err) {
+                showToast('打开文件失败', 'error');
+                console.error(err);
+            }
+        });
+
+        // Save file
+        async function saveFile() {
+            const markdown = htmlToMarkdown();
+
+            // If we have a file handle (opened existing file), save directly to it
+            if (currentFileHandle) {
+                try {
+                    const writable = await currentFileHandle.createWritable();
+                    await writable.write(markdown);
+                    await writable.close();
+                    markSaved();
+                    showToast('已保存成功');
+                } catch (err) {
+                    showToast('保存失败', 'error');
+                    console.error(err);
+                }
+                return;
+            }
+
+            // New document - show save dialog for first save
+            if ('showSaveFilePicker' in window) {
+                try {
+                    const handle = await window.showSaveFilePicker({
+                        suggestedName: 'untitled.md',
+                        types: [{
+                            description: 'Markdown 文件',
+                            accept: { 'text/markdown': ['.md', '.markdown'] }
+                        }, {
+                            description: '文本文件',
+                            accept: { 'text/plain': ['.txt'] }
+                        }]
+                    });
+                    const writable = await handle.createWritable();
+                    await writable.write(markdown);
+                    await writable.close();
+                    currentFileHandle = handle;
+                    currentFileName = handle.name || 'untitled.md';
+                    currentFileEl.textContent = currentFileName;
+                    markSaved();
+                    showToast('已保存成功');
+                } catch (err) {
+                    // User cancelled or error
+                    if (err.name === 'SecurityError') {
+                        downloadFile(markdown);
+                    } else if (err.name !== 'AbortError') {
+                        console.error(err);
+                    }
+                }
+            } else {
+                // Fallback for browsers without File System Access API
+                downloadFile(markdown);
+            }
+        }
+
+        // Download file fallback
+        function downloadFile(content) {
+            const blob = new Blob([content], { type: 'text/markdown' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = currentFileName || 'untitled.md';
+            a.click();
+            URL.revokeObjectURL(url);
+            currentFileName = currentFileName || 'untitled.md';
+            currentFileEl.textContent = currentFileName;
+            markSaved();
+            showToast('修改内容已保存至文档');
+        }
+
+        function setCaretToEnd(el) {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            range.collapse(false);
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+        }
+
+        function setCaretToStart(el) {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            range.collapse(true);
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+        }
+
+        function getNearestListItemFromSelection() {
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return null;
+            let node = selection.anchorNode;
+            if (!node) return null;
+            if (node.nodeType === 3) node = node.parentNode;
+            if (!node) return null;
+            const li = node.closest('li');
+            return li && editor.contains(li) ? li : null;
+        }
+
+        function indentOrderedListItem(li) {
+            if (!li || !li.parentElement || li.parentElement.tagName !== 'OL') return false;
+            const prevLi = li.previousElementSibling;
+            if (!prevLi || prevLi.tagName !== 'LI') return false;
+
+            let nestedOl = Array.from(prevLi.children).find((c) => c.tagName === 'OL');
+            if (!nestedOl) {
+                nestedOl = document.createElement('ol');
+                prevLi.appendChild(nestedOl);
+            }
+
+            nestedOl.appendChild(li);
+            setCaretToStart(li);
+            return true;
+        }
+
+        function outdentListItem(li) {
+            if (!li || !li.parentElement) return false;
+            const parentList = li.parentElement;
+            if (!/^(OL|UL)$/.test(parentList.tagName)) return false;
+
+            const parentLi = parentList.closest('li');
+            if (!parentLi) return false;
+            const outerList = parentLi.parentElement;
+            if (!outerList || !/^(OL|UL)$/.test(outerList.tagName)) return false;
+
+            outerList.insertBefore(li, parentLi.nextSibling);
+
+            if (!parentList.children.length) {
+                parentList.remove();
+            }
+
+            setCaretToStart(li);
+            return true;
+        }
+
+        function replaceTag(el, tagName) {
+            const next = document.createElement(tagName);
+            while (el.firstChild) next.appendChild(el.firstChild);
+            if (!next.childNodes.length) next.appendChild(document.createElement('br'));
+            el.parentNode.replaceChild(next, el);
+            return next;
+        }
+
+        function isBlockEmpty(el) {
+            const html = (el.innerHTML || '')
+                .replace(/<br\s*\/?>(\s|&nbsp;|\u200B)*/gi, '')
+                .replace(/&nbsp;/gi, '')
+                .replace(/\u200B/g, '')
+                .trim();
+            const text = (el.textContent || '').replace(/\u200B/g, '').trim();
+            return html === '' && text === '';
+        }
+
+        function getBlockElementFromSelection() {
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return null;
+            let node = selection.anchorNode;
+            if (!node) return null;
+            if (node.nodeType === 3) node = node.parentNode;
+            if (!node || (!editor.contains(node) && node !== editor)) return null;
+            let el = node;
+            while (el && el !== editor) {
+                if (el.nodeType === 1 && /^(H[1-6]|LI|P|DIV|BLOCKQUOTE|PRE)$/i.test(el.tagName)) return el;
+                el = el.parentNode;
+            }
+            return null;
+        }
+
+        function ensureParagraphAtCaret() {
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return null;
+            const range = selection.getRangeAt(0);
+            const p = document.createElement('p');
+            p.appendChild(document.createElement('br'));
+            range.insertNode(p);
+            setCaretToEnd(p);
+            return p;
+        }
+
+        function findPreviousHeadingLevel(beforeEl) {
+            let prevLevel = 1;
+            const headings = Array.from(editor.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+            for (let i = headings.length - 1; i >= 0; i--) {
+                if (headings[i].compareDocumentPosition(beforeEl) & Node.DOCUMENT_POSITION_FOLLOWING) {
+                    prevLevel = parseInt(headings[i].tagName.charAt(1));
+                    break;
+                }
+            }
+            return prevLevel;
+        }
+
+        function handleEditorTab(e) {
+            if (e.key !== 'Tab') return;
+
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return;
+            const anchor = selection.anchorNode;
+            if (!anchor) return;
+            const anchorEl = anchor.nodeType === 3 ? anchor.parentNode : anchor;
+            if (!anchorEl) return;
+            if (anchorEl !== editor && !editor.contains(anchorEl)) return;
+
+            e.preventDefault();
+            e.stopPropagation();
+
+            if (anchorEl.closest('table')) {
+                document.execCommand('insertText', false, '    ');
+                markDirty();
+                return;
+            }
+
+            let block = getBlockElementFromSelection();
+            if (!block) block = ensureParagraphAtCaret();
+            if (!block) {
+                document.execCommand('insertText', false, '    ');
+                markDirty();
+                return;
+            }
+
+            const tagName = block.tagName.toUpperCase();
+
+            if (tagName === 'LI') {
+                const li = getNearestListItemFromSelection() || block;
+                const parentListTag = li && li.parentElement ? li.parentElement.tagName : '';
+                if (parentListTag === 'OL') {
+                    if (e.shiftKey) {
+                        if (!outdentListItem(li)) document.execCommand('outdent', false, null);
+                    } else {
+                        if (!indentOrderedListItem(li)) document.execCommand('indent', false, null);
+                    }
+                } else {
+                    if (e.shiftKey) document.execCommand('outdent', false, null);
+                    else document.execCommand('indent', false, null);
+                }
+                markDirty();
+                debouncedUpdateTOC();
+                return;
+            }
+
+            if (/^H[1-6]$/.test(tagName)) {
+                const level = parseInt(tagName.charAt(1));
+                if (e.shiftKey) {
+                    if (level > 1) {
+                        block = replaceTag(block, 'H' + (level - 1));
+                    } else {
+                        block = replaceTag(block, 'P');
+                    }
+                } else {
+                    if (level < 6) block = replaceTag(block, 'H' + (level + 1));
+                }
+                setCaretToEnd(block);
+                markDirty();
+                debouncedUpdateTOC();
+                return;
+            }
+
+            if (isBlockEmpty(block)) {
+                if (e.shiftKey) {
+                    document.execCommand('outdent', false, null);
+                    markDirty();
+                    return;
+                }
+                const prevLevel = findPreviousHeadingLevel(block);
+                const nextLevel = Math.min(prevLevel + 1, 6);
+                block = replaceTag(block, 'H' + nextLevel);
+                setCaretToEnd(block);
+                markDirty();
+                debouncedUpdateTOC();
+                return;
+            }
+
+            if (e.shiftKey) {
+                document.execCommand('outdent', false, null);
+            } else {
+                document.execCommand('insertText', false, '    ');
+            }
+            markDirty();
+        }
+
+        document.addEventListener('keydown', handleEditorTab, true);
+
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+                e.preventDefault();
+                saveFile();
+            }
+
+            if ((e.ctrlKey || e.metaKey) && e.key === 'o') {
+                e.preventDefault();
+                openFile();
+            }
+
+            if ((e.ctrlKey || e.metaKey) && e.key === 'b') {
+                e.preventDefault();
+                formatText('bold');
+            }
+
+            if ((e.ctrlKey || e.metaKey) && e.key === 'i') {
+                e.preventDefault();
+                formatText('italic');
+            }
+
+            if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+                e.preventDefault();
+                insertLink();
+            }
+
+            if (e.key === 'Escape') {
+                closeLinkPopup();
+            }
+        });
+
+        // Link popup enter key
+        linkUrl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                applyLink();
+            }
+            if (e.key === 'Escape') {
+                closeLinkPopup();
+            }
+        });
+
+        // Before unload warning
+        window.addEventListener('beforeunload', (e) => {
+            if (isDirty) {
+                e.preventDefault();
+                e.returnValue = '';
+            }
+        });
+
+        editor.addEventListener('copy', (e) => {
+            const clipboardData = e.clipboardData || window.clipboardData;
+            if (!clipboardData) return;
+            const selection = window.getSelection();
+            if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return;
+            const range = selection.getRangeAt(0);
+            const container = range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+                ? range.commonAncestorContainer
+                : range.commonAncestorContainer.parentElement;
+            if (!container || !editor.contains(container)) return;
+
+            const div = document.createElement('div');
+            div.appendChild(range.cloneContents());
+            if (!div.querySelector('table')) return;
+
+            div.querySelectorAll('table').forEach(table => {
+                table.querySelectorAll('th, td').forEach(cell => {
+                    if (cell.innerHTML.trim() === '<br>') {
+                        cell.innerHTML = '';
+                    } else {
+                        cell.innerHTML = cell.innerHTML
+                            .replace(/<br\s*\/?>/gi, ' ')
+                            .replace(/<\/?(div|p|ul|ol|li|h[1-6])[^>]*>/gi, ' ')
+                            .replace(/\n/g, ' ')
+                            .replace(/\s+/g, ' ')
+                            .trim();
+                    }
+                });
+            });
+
+            const md = turndownService.turndown(div.innerHTML);
+            if (!md) return;
+            e.preventDefault();
+            clipboardData.setData('text/plain', md);
+            clipboardData.setData('text/markdown', md);
+        });
+
+        // Paste handling - preserve rich text format and support images
+        editor.addEventListener('paste', (e) => {
+            e.preventDefault();
+            const clipboardData = e.clipboardData || window.clipboardData;
+            
+            // Handle image pasting
+            if (clipboardData.items) {
+                let hasImage = false;
+                for (let i = 0; i < clipboardData.items.length; i++) {
+                    if (clipboardData.items[i].type.indexOf('image') !== -1) {
+                        const file = clipboardData.items[i].getAsFile();
+                        if (file) {
+                            hasImage = true;
+                            const reader = new FileReader();
+                            
+                            // Save current selection
+                            const selection = window.getSelection();
+                            let range = null;
+                            if (selection.rangeCount > 0) {
+                                range = selection.getRangeAt(0).cloneRange();
+                            }
+                            
+                            reader.onload = function(event) {
+                                editor.focus();
+                                if (range) {
+                                    selection.removeAllRanges();
+                                    selection.addRange(range);
+                                }
+                                document.execCommand('insertImage', false, event.target.result);
+                                markDirty();
+                                debouncedUpdateTOC();
+                            };
+                            reader.readAsDataURL(file);
+                        }
+                    }
+                }
+                if (hasImage) return; // Stop processing if images were found and handled
+            }
+
+            // Try to get HTML content first
+            let html = clipboardData.getData('text/html');
+            const text = clipboardData.getData('text/plain');
+            
+            if (html) {
+                // Clean up HTML to remove unwanted styles and scripts
+                html = html.replace(/<script[^>]*>.*?<\/script>/gi, '');
+                html = html.replace(/<style[^>]*>.*?<\/style>/gi, '');
+                html = html.replace(/class="[^"]*"/gi, '');
+                html = html.replace(/style="[^"]*"/gi, '');
+                html = html.replace(/id="[^"]*"/gi, '');
+                
+                // Insert HTML content
+                document.execCommand('insertHTML', false, html);
+            } else if (text) {
+                // Fallback to plain text
+                document.execCommand('insertText', false, text);
+            }
+            
+            markDirty();
+        });
+
+        // Confirm Modal Elements
+        const confirmModal = document.getElementById('confirmModal');
+        const confirmMessageEl = document.getElementById('confirmMessage');
+        const confirmSaveBtn = document.getElementById('confirmSaveBtn');
+        const confirmCancelBtn = document.getElementById('confirmCancelBtn');
+
+        // Show confirm modal
+        function showConfirm(message) {
+            return new Promise((resolve) => {
+                confirmMessageEl.textContent = message;
+                confirmModal.classList.add('show');
+                confirmCallback = resolve;
+            });
+        }
+
+        // Hide confirm modal
+        function hideConfirm() {
+            confirmModal.classList.remove('show');
+        }
+
+        // Confirm modal button handlers
+        confirmSaveBtn.addEventListener('click', () => {
+            hideConfirm();
+            if (confirmCallback) {
+                confirmCallback(true);
+                confirmCallback = null;
+            }
+        });
+
+        confirmCancelBtn.addEventListener('click', () => {
+            hideConfirm();
+            if (confirmCallback) {
+                confirmCallback(false);
+                confirmCallback = null;
+            }
+        });
+
+        // Table Toolbar Logic
+        const tableToolbar = document.getElementById('tableToolbar');
+        let currentCell = null;
+        let currentTable = null;
+
+        document.addEventListener('selectionchange', () => {
+            syncFormatSelectToSelection();
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return;
+            
+            let node = selection.anchorNode;
+            if (!node) return;
+            if (node.nodeType === 3) node = node.parentNode;
+
+            const td = node.closest('td, th');
+            const table = node.closest('table');
+
+            if (td && table && editor.contains(table)) {
+                currentCell = td;
+                currentTable = table;
+                showTableToolbar(table);
+            } else {
+                if (tableToolbar.contains(node)) return;
+                hideTableToolbar();
+                currentCell = null;
+                currentTable = null;
+            }
+        });
+
+        // Hide toolbar when scrolling the editor
+        document.querySelector('.editor-wrapper').addEventListener('scroll', () => {
+            if (currentTable && tableToolbar.classList.contains('show')) {
+                showTableToolbar(currentTable);
+            }
+        });
+
+        function showTableToolbar(table) {
+            const rect = table.getBoundingClientRect();
+            // 确保 toolbar 在表格上方居中或对齐左侧
+            tableToolbar.style.left = Math.max(0, rect.left) + 'px';
+            tableToolbar.style.top = Math.max(0, rect.top + window.scrollY - 45) + 'px';
+            tableToolbar.classList.add('show');
+        }
+
+        function hideTableToolbar() {
+            tableToolbar.classList.remove('show');
+        }
+
+        function tableAction(action) {
+            if (!currentCell || !currentTable) return;
+
+            const tr = currentCell.closest('tr');
+            const tbody = currentTable.querySelector('tbody');
+            const thead = currentTable.querySelector('thead');
+            
+            const rows = Array.from(currentTable.querySelectorAll('tr'));
+            const cells = Array.from(tr.children);
+            const colIndex = cells.indexOf(currentCell);
+
+            if (action === 'insertRowAbove' || action === 'insertRowBelow') {
+                const newRow = document.createElement('tr');
+                const colCount = rows[0].children.length;
+                for (let i = 0; i < colCount; i++) {
+                    const td = document.createElement('td');
+                    td.innerHTML = '<br>'; // Maintain cell height
+                    newRow.appendChild(td);
+                }
+
+                if (action === 'insertRowAbove') {
+                    if (tr.parentNode.tagName.toLowerCase() === 'thead') {
+                        if (tbody) tbody.insertBefore(newRow, tbody.firstChild);
+                        else {
+                            const newTbody = document.createElement('tbody');
+                            newTbody.appendChild(newRow);
+                            currentTable.appendChild(newTbody);
+                        }
+                    } else {
+                        tr.parentNode.insertBefore(newRow, tr);
+                    }
+                } else {
+                    if (tr.parentNode.tagName.toLowerCase() === 'thead') {
+                        if (tbody) tbody.insertBefore(newRow, tbody.firstChild);
+                        else {
+                            const newTbody = document.createElement('tbody');
+                            newTbody.appendChild(newRow);
+                            currentTable.appendChild(newTbody);
+                        }
+                    } else {
+                        if (tr.nextSibling) {
+                            tr.parentNode.insertBefore(newRow, tr.nextSibling);
+                        } else {
+                            tr.parentNode.appendChild(newRow);
+                        }
+                    }
+                }
+            } else if (action === 'deleteRow') {
+                if (tr.parentNode.tagName.toLowerCase() === 'thead') {
+                    // 表头不能直接删除，只清空内容
+                    cells.forEach(cell => cell.innerHTML = '<br>');
+                } else if (rows.length <= 2) {
+                    // 如果只剩下一行表头和一行内容，删除内容行连同表格一起删除
+                    currentTable.remove();
+                    hideTableToolbar();
+                } else {
+                    tr.remove();
+                }
+            } else if (action === 'insertColLeft' || action === 'insertColRight') {
+                rows.forEach((row) => {
+                    const isHeader = row.parentNode.tagName.toLowerCase() === 'thead';
+                    const newCell = document.createElement(isHeader ? 'th' : 'td');
+                    newCell.innerHTML = '<br>';
+                    
+                    const targetCell = row.children[colIndex];
+                    if (action === 'insertColLeft') {
+                        row.insertBefore(newCell, targetCell);
+                    } else {
+                        if (targetCell.nextSibling) {
+                            row.insertBefore(newCell, targetCell.nextSibling);
+                        } else {
+                            row.appendChild(newCell);
+                        }
+                    }
+                });
+            } else if (action === 'deleteCol') {
+                const colCount = rows[0].children.length;
+                if (colCount <= 1) {
+                    currentTable.remove();
+                    hideTableToolbar();
+                } else {
+                    rows.forEach((row) => {
+                        if (row.children[colIndex]) {
+                            row.children[colIndex].remove();
+                        }
+                    });
+                }
+            }
+
+            markDirty();
+            debouncedUpdateTOC();
+            // reposition toolbar after size change
+            if (currentTable.parentNode) {
+                showTableToolbar(currentTable);
+            }
+        }
+
+        // Image Resizer Logic
+        const imageResizer = document.getElementById('imageResizer');
+        let currentResizingImage = null;
+        let isResizingImage = false;
+        let imgStartX, imgStartY, imgStartWidth, imgStartHeight, imgResizeDir;
+
+        editor.addEventListener('click', (e) => {
+            if (e.target.tagName === 'IMG') {
+                currentResizingImage = e.target;
+                updateImageResizerPosition();
+                imageResizer.classList.add('active');
+            } else {
+                hideImageResizer();
+            }
+        });
+
+        function updateImageResizerPosition() {
+            if (!currentResizingImage) return;
+            const rect = currentResizingImage.getBoundingClientRect();
+            imageResizer.style.top = (rect.top + window.scrollY) + 'px';
+            imageResizer.style.left = (rect.left + window.scrollX) + 'px';
+            imageResizer.style.width = rect.width + 'px';
+            imageResizer.style.height = rect.height + 'px';
+        }
+
+        function hideImageResizer() {
+            imageResizer.classList.remove('active');
+            currentResizingImage = null;
+        }
+
+        document.querySelector('.editor-wrapper').addEventListener('scroll', () => {
+            if (currentResizingImage) {
+                updateImageResizerPosition();
+            }
+        });
+
+        window.addEventListener('resize', () => {
+            if (currentResizingImage) {
+                updateImageResizerPosition();
+            }
+        });
+
+        editor.addEventListener('input', () => {
+            hideImageResizer();
+        });
+
+        imageResizer.addEventListener('mousedown', (e) => {
+            if (e.target.classList.contains('resizer-handle')) {
+                e.preventDefault();
+                e.stopPropagation();
+                isResizingImage = true;
+                imgResizeDir = e.target.dataset.dir;
+                imgStartX = e.clientX;
+                imgStartY = e.clientY;
+                imgStartWidth = currentResizingImage.clientWidth;
+                imgStartHeight = currentResizingImage.clientHeight;
+
+                document.addEventListener('mousemove', handleImageMouseMove);
+                document.addEventListener('mouseup', handleImageMouseUp);
+            }
+        });
+
+        function handleImageMouseMove(e) {
+            if (!isResizingImage || !currentResizingImage) return;
+            
+            let dx = e.clientX - imgStartX;
+            let newWidth = imgStartWidth;
+
+            if (imgResizeDir === 'se' || imgResizeDir === 'ne') {
+                newWidth = imgStartWidth + dx;
+            } else if (imgResizeDir === 'sw' || imgResizeDir === 'nw') {
+                newWidth = imgStartWidth - dx;
+            }
+
+            if (newWidth > 20) {
+                currentResizingImage.style.width = newWidth + 'px';
+                currentResizingImage.style.height = 'auto';
+                updateImageResizerPosition();
+            }
+        }
+
+        function handleImageMouseUp() {
+            isResizingImage = false;
+            document.removeEventListener('mousemove', handleImageMouseMove);
+            document.removeEventListener('mouseup', handleImageMouseUp);
+            markDirty();
+            debouncedUpdateTOC();
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (currentResizingImage && (e.key === 'Backspace' || e.key === 'Delete')) {
+                e.preventDefault();
+                currentResizingImage.remove();
+                hideImageResizer();
+                markDirty();
+                debouncedUpdateTOC();
+            }
+        });
+
+        // Initialize Vue (保留用于其他可能的 Ant Design 组件)
+        app = new Vue({
+            el: '#app',
+            data() {
+                return {}
+            }
+        });
+
+        // Update newDocument to use Ant Design modal
+        async function newDocument() {
+            // 如果有编辑内容，提示是否保存
+            if (isDirty && hasContent()) {
+                const shouldSave = await showConfirm('当前文档有未保存的更改，是否保存？');
+                if (shouldSave) {
+                    await saveFile();
+                }
+                // 点击"否"直接继续新建文档
+            }
+            editor.innerHTML = '';
+            currentFileHandle = null;
+            currentFileName = '';
+            currentFileEl.textContent = '未命名文档';
+            isDirty = false;
+            saveStatusEl.textContent = '未保存';
+            saveStatusEl.className = 'save-status';
+            updateTOC();
+            editor.focus();
+        }
+
+        // Initialize
+        editor.focus();
+    </script>
+</body>
+</html>
